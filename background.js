@@ -1,6 +1,5 @@
 let collectedData = new Map();
 let requestCount = 0;
-let isListening = false;
 let windowId = null;
 
 function getReactionsCount(reactions) {
@@ -16,12 +15,9 @@ function getReactionsCount(reactions) {
 }
 
 function processData(json) {
-  console.log('[ThreadSorter BG] received data, isListening:', isListening);
-  if (!isListening) return;
   const threads = json.threads;
   const firstMessages = json.first_messages;
-  if (!Array.isArray(threads)) { console.log('[ThreadSorter BG] no threads array'); return; }
-  console.log('[ThreadSorter BG] processing', threads.length, 'threads');
+  if (!Array.isArray(threads)) return;
 
   requestCount++;
 
@@ -49,6 +45,8 @@ function processData(json) {
       existing.author = author;
     }
   });
+
+  console.log('[ThreadSorter BG] processed, total:', collectedData.size);
 }
 
 chrome.action.onClicked.addListener(() => {
@@ -86,11 +84,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg.type === 'get_data') {
     const sorted = [...collectedData.values()].sort((a, b) => b.likes - a.likes);
-    sendResponse({ items: sorted, requestCount, isListening });
-  }
-  if (msg.type === 'set_listening') {
-    isListening = msg.value;
-    sendResponse({ isListening });
+    sendResponse({ items: sorted, requestCount });
   }
   if (msg.type === 'clear_data') {
     collectedData.clear();

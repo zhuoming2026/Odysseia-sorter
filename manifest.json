@@ -12,13 +12,7 @@
   "background": {
     "service_worker": "background.js"
   },
-  "content_scripts": [
-    {
-      "matches": ["https://discord.com/*"],
-      "js": ["content.js"],
-      "run_at": "document_start"
-    }
-  ],
+  "devtools_page": "devtools.html",
   "action": {
     "default_icon": {
       "16": "icons/icon16.png",

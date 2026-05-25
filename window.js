@@ -1,10 +1,8 @@
 const listDiv = document.getElementById('list');
 const countSpan = document.getElementById('count');
-const startBtn = document.getElementById('startBtn');
 const clearBtn = document.getElementById('clearBtn');
 
 let baseUrl = '';
-let pollTimer = null;
 
 function esc(s) {
   const d = document.createElement('div');
@@ -12,21 +10,10 @@ function esc(s) {
   return d.innerHTML;
 }
 
-function updateBtn(listening) {
-  if (listening) {
-    startBtn.textContent = '监听中...';
-    startBtn.classList.add('listening');
-  } else {
-    startBtn.textContent = '开始监听';
-    startBtn.classList.remove('listening');
-  }
-}
-
 function render(items) {
   countSpan.textContent = items.length;
-
   if (items.length === 0) {
-    listDiv.innerHTML = '<div class="no-data">暂无数据，翻页加载帖子</div>';
+    listDiv.innerHTML = '<div class="no-data">等待数据...</div>';
     return;
   }
 
@@ -49,21 +36,8 @@ function render(items) {
 function loadData() {
   chrome.runtime.sendMessage({ type: 'get_data' }, resp => {
     if (!resp) return;
-    updateBtn(resp.isListening);
     render(resp.items);
   });
-}
-
-function startPolling() {
-  if (pollTimer) return;
-  pollTimer = setInterval(loadData, 1500);
-}
-
-function stopPolling() {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
 }
 
 chrome.tabs.query({ active: true, currentWindow: false }, tabs => {
@@ -72,22 +46,6 @@ chrome.tabs.query({ active: true, currentWindow: false }, tabs => {
     const match = tab.url.match(/https:\/\/discord\.com\/channels\/\d+\/\d+/);
     if (match) baseUrl = match[0];
   }
-});
-
-startBtn.addEventListener('click', () => {
-  chrome.runtime.sendMessage({ type: 'get_data' }, resp => {
-    if (!resp) return;
-    const next = !resp.isListening;
-    chrome.runtime.sendMessage({ type: 'set_listening', value: next }, r => {
-      if (!r) return;
-      updateBtn(r.isListening);
-      if (r.isListening) {
-        startPolling();
-      } else {
-        stopPolling();
-      }
-    });
-  });
 });
 
 listDiv.addEventListener('click', e => {
@@ -102,4 +60,4 @@ clearBtn.addEventListener('click', () => {
 });
 
 loadData();
-startPolling();
+setInterval(loadData, 1500);
