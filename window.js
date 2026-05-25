@@ -3,9 +3,13 @@ const countSpan = document.getElementById('count');
 const clearBtn = document.getElementById('clearBtn');
 const debugDiv = document.getElementById('debug');
 const hintDiv = document.getElementById('hint');
-const pageInfoDiv = document.getElementById('pageInfo');
+const pauseBtn = document.getElementById('pauseBtn');
+const debugToggle = document.getElementById('debugToggle');
 
 let baseUrl = '';
+let isPaused = false;
+let debugVisible = false;
+let autoRefreshTimer = null;
 
 function esc(s) {
   const d = document.createElement('div');
@@ -20,18 +24,36 @@ function render(items) {
     return;
   }
 
+  const idCountMap = new Map();
+  items.forEach(item => {
+    const sources = item.sources || [];
+    sources.forEach(src => {
+      if (!idCountMap.has(item.id)) idCountMap.set(item.id, new Set());
+      idCountMap.get(item.id).add(src);
+    });
+  });
+
   listDiv.innerHTML = items.map((item, i) => {
     let url = '';
     if (baseUrl) {
       url = item.messageId
-        ? `${baseUrl}/threads/${item.id}/${item.messageId}`
-        : `${baseUrl}/threads/${item.id}`;
+        ? `${baseUrl}/${item.id}/${item.messageId}`
+        : `${baseUrl}/${item.id}`;
     }
+    const sources = item.sources || [];
+    const hasBoth = sources.includes('search') && sources.includes('postdata');
+    const sourceTag = hasBoth
+      ? '<span class="source-tag both">BOTH</span>'
+      : sources.includes('search')
+        ? '<span class="source-tag search">SEARCH</span>'
+        : sources.includes('postdata')
+          ? '<span class="source-tag postdata">POST</span>'
+          : '';
     return `
     <div class="item" data-url="${esc(url)}">
       <div class="item-rank ${i < 3 ? 'top3' : ''}">${i + 1}</div>
       <div class="item-info">
-        <div class="item-title">${esc(item.title)}</div>
+        <div class="item-title">${esc(item.title)}${sourceTag}</div>
         ${item.author ? `<div class="item-author">${esc(item.author)}</div>` : ''}
         ${url ? `<div class="item-url">${esc(url)}</div>` : ''}
       </div>
@@ -39,23 +61,6 @@ function render(items) {
     </div>
     `;
   }).join('');
-}
-
-function renderPageInfo(resp) {
-  if (!resp.tabUrl && !resp.tabTitle) {
-    pageInfoDiv.classList.remove('show');
-    return;
-  }
-  pageInfoDiv.classList.add('show');
-  const title = resp.tabTitle ? esc(resp.tabTitle) : '未知页面';
-  const url = resp.tabUrl ? esc(resp.tabUrl) : '';
-  pageInfoDiv.innerHTML = `
-    <div><span class="pi-label">页面:</span><span class="pi-title">${title}</span></div>
-    ${url ? `<div><span class="pi-label">URL:</span><span class="pi-url" data-url="${url}">${url}</span></div>` : ''}
-  `;
-  pageInfoDiv.querySelectorAll('.pi-url[data-url]').forEach(el => {
-    el.addEventListener('click', () => chrome.tabs.create({ url: el.dataset.url }));
-  });
 }
 
 function renderDebug(resp) {
@@ -76,26 +81,39 @@ function renderDebug(resp) {
     网络事件: <span class="val">${resp.eventCount || 0}</span> |
     匹配: <span class="val">${resp.matchedCount || 0}</span> |
     取body: <span class="val">${resp.bodyFetched || 0}</span> |
-    处理: <span class="val">${resp.requestCount || 0}</span>
+    处理: <span class="val">${resp.requestCount || 0}</span><br>
+    双源命中: <span class="val">${resp.bothCount || 0}</span> 条
     ${urls ? '<br>最近请求:<br>' + urls : ''}
   `;
 }
 
 function loadData() {
+  if (isPaused) return;
   chrome.runtime.sendMessage({ type: 'get_data' }, resp => {
     if (!resp) return;
     render(resp.items);
-    renderPageInfo(resp);
-    renderDebug(resp);
+    if (debugVisible) renderDebug(resp);
     hintDiv.textContent = resp.attached ? '采集中... 翻页即可' : '未连接，重新点击图标';
     hintDiv.style.color = resp.attached ? '#4CAF50' : '#e94560';
   });
 }
 
+function startAutoRefresh() {
+  if (autoRefreshTimer) clearInterval(autoRefreshTimer);
+  autoRefreshTimer = setInterval(loadData, 1500);
+}
+
+function stopAutoRefresh() {
+  if (autoRefreshTimer) {
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = null;
+  }
+}
+
 chrome.tabs.query({ active: true, currentWindow: false }, tabs => {
   const tab = tabs.find(t => t.url && t.url.includes('discord.com'));
   if (tab) {
-    const match = tab.url.match(/https:\/\/discord\.com\/channels\/\d+\/\d+/);
+    const match = tab.url.match(/https:\/\/discord\.com\/channels\/\d+/);
     if (match) baseUrl = match[0];
   }
 });
@@ -111,5 +129,33 @@ clearBtn.addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'clear_data' }, () => loadData());
 });
 
+pauseBtn.addEventListener('click', () => {
+  isPaused = !isPaused;
+  if (isPaused) {
+    pauseBtn.textContent = '继续';
+    pauseBtn.classList.add('paused');
+    hintDiv.textContent = '已暂停';
+    hintDiv.style.color = '#FF9800';
+    stopAutoRefresh();
+  } else {
+    pauseBtn.textContent = '暂停';
+    pauseBtn.classList.remove('paused');
+    loadData();
+    startAutoRefresh();
+  }
+});
+
+debugToggle.addEventListener('click', () => {
+  debugVisible = !debugVisible;
+  if (debugVisible) {
+    debugDiv.classList.add('show');
+    debugToggle.textContent = '▲ Debug';
+    loadData();
+  } else {
+    debugDiv.classList.remove('show');
+    debugToggle.textContent = '▼ Debug';
+  }
+});
+
 loadData();
-setInterval(loadData, 1500);
+startAutoRefresh();

@@ -68,12 +68,15 @@ function processData(json) {
     const title = thread.name || '无标题';
 
     if (!collectedData.has(threadId)) {
-      collectedData.set(threadId, { title, author, likes, id: threadId });
+      collectedData.set(threadId, { title, author, likes, id: threadId, sources: ['search'] });
     } else {
       const existing = collectedData.get(threadId);
       existing.likes = likes;
       existing.title = title;
       existing.author = author;
+      if (!existing.sources.includes('search')) {
+        existing.sources.push('search');
+      }
     }
   });
 
@@ -98,13 +101,16 @@ function processPostData(json) {
     const title = cleanContentTitle(msg.content);
 
     if (!collectedData.has(threadId)) {
-      collectedData.set(threadId, { title, author, likes, id: threadId, messageId });
+      collectedData.set(threadId, { title, author, likes, id: threadId, messageId, sources: ['postdata'] });
     } else {
       const existing = collectedData.get(threadId);
       existing.likes = likes;
       existing.title = title;
       existing.author = author;
       existing.messageId = messageId;
+      if (!existing.sources.includes('postdata')) {
+        existing.sources.push('postdata');
+      }
     }
   });
 
@@ -245,6 +251,12 @@ chrome.windows.onRemoved.addListener(id => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'get_data') {
     const sorted = [...collectedData.values()].sort((a, b) => b.likes - a.likes);
+    let bothCount = 0;
+    sorted.forEach(item => {
+      if (item.sources && item.sources.includes('search') && item.sources.includes('postdata')) {
+        bothCount++;
+      }
+    });
     sendResponse({
       items: sorted,
       requestCount,
@@ -254,7 +266,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       eventCount,
       matchedCount,
       bodyFetched,
-      lastUrls: lastUrls.slice(0, 5)
+      lastUrls: lastUrls.slice(0, 5),
+      bothCount
     });
   }
   if (msg.type === 'clear_data') {
