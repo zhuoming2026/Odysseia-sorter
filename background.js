@@ -4,7 +4,22 @@ let windowId = null;
 let debugTarget = null;
 let pendingResponses = new Map();
 
+let eventCount = 0;
+let matchedCount = 0;
+let bodyFetched = 0;
+let lastUrls = [];
+let attachedTabUrl = '';
+
 const URL_FILTER = 'threads/search';
+
+function log(...args) {
+  console.log('[ThreadSorter]', ...args);
+}
+
+function pushUrl(url) {
+  lastUrls.unshift(url);
+  if (lastUrls.length > 10) lastUrls.pop();
+}
 
 function getReactionsCount(reactions) {
   if (!reactions) return 0;
@@ -24,6 +39,7 @@ function processData(json) {
   if (!Array.isArray(threads)) return;
 
   requestCount++;
+  log('processData: got', threads.length, 'threads');
 
   const msgMap = new Map();
   if (Array.isArray(firstMessages)) {
@@ -50,19 +66,26 @@ function processData(json) {
     }
   });
 
-  console.log('[ThreadSorter] processed, total:', collectedData.size);
+  log('total collected:', collectedData.size);
 }
 
 function attachDebugger(tabId) {
   const target = { tabId };
   chrome.debugger.attach(target, '1.3', () => {
     if (chrome.runtime.lastError) {
-      console.log('[ThreadSorter] attach error:', chrome.runtime.lastError.message);
+      log('attach error:', chrome.runtime.lastError.message);
       return;
     }
     debugTarget = target;
-    chrome.debugger.sendCommand(target, 'Network.enable');
-    console.log('[ThreadSorter] debugger attached to tab', tabId);
+    log('attached to tab', tabId);
+
+    chrome.debugger.sendCommand(target, 'Network.enable', {}, () => {
+      if (chrome.runtime.lastError) {
+        log('Network.enable error:', chrome.runtime.lastError.message);
+      } else {
+        log('Network.enable OK');
+      }
+    });
   });
 }
 
@@ -70,6 +93,7 @@ function detachDebugger() {
   if (debugTarget) {
     chrome.debugger.detach(debugTarget);
     debugTarget = null;
+    log('detached');
   }
 }
 
@@ -78,8 +102,13 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (source.tabId !== debugTarget.tabId) return;
 
   if (method === 'Network.responseReceived') {
+    eventCount++;
     const url = params.response.url;
+    pushUrl(url);
+
     if (url.includes(URL_FILTER)) {
+      matchedCount++;
+      log('MATCH found:', url.substring(0, 120));
       pendingResponses.set(params.requestId, true);
     }
   }
@@ -87,18 +116,29 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (method === 'Network.loadingFinished') {
     if (pendingResponses.has(params.requestId)) {
       pendingResponses.delete(params.requestId);
+      bodyFetched++;
+      log('getResponseBody for requestId:', params.requestId);
+
       chrome.debugger.sendCommand(
         debugTarget,
         'Network.getResponseBody',
         { requestId: params.requestId },
         (resp) => {
-          if (chrome.runtime.lastError || !resp) return;
+          if (chrome.runtime.lastError) {
+            log('getResponseBody error:', chrome.runtime.lastError.message);
+            return;
+          }
+          if (!resp) { log('getResponseBody: no resp'); return; }
           try {
             const json = JSON.parse(resp.body);
             if (json && json.threads) {
               processData(json);
+            } else {
+              log('response has no threads key');
             }
-          } catch (e) {}
+          } catch (e) {
+            log('JSON parse error:', e.message);
+          }
         }
       );
     }
@@ -108,7 +148,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
 chrome.debugger.onDetach.addListener((source, reason) => {
   if (debugTarget && source.tabId === debugTarget.tabId) {
     debugTarget = null;
-    console.log('[ThreadSorter] debugger detached:', reason);
+    log('onDetach, reason:', reason);
   }
 });
 
@@ -138,6 +178,8 @@ function openWindowAndAttach() {
 
   chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
     if (tabs[0]) {
+      attachedTabUrl = tabs[0].url || '';
+      log('active tab:', attachedTabUrl);
       attachDebugger(tabs[0].id);
     }
   });
@@ -153,11 +195,24 @@ chrome.windows.onRemoved.addListener(id => {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'get_data') {
     const sorted = [...collectedData.values()].sort((a, b) => b.likes - a.likes);
-    sendResponse({ items: sorted, requestCount, attached: !!debugTarget });
+    sendResponse({
+      items: sorted,
+      requestCount,
+      attached: !!debugTarget,
+      tabUrl: attachedTabUrl,
+      eventCount,
+      matchedCount,
+      bodyFetched,
+      lastUrls: lastUrls.slice(0, 5)
+    });
   }
   if (msg.type === 'clear_data') {
     collectedData.clear();
     requestCount = 0;
+    eventCount = 0;
+    matchedCount = 0;
+    bodyFetched = 0;
+    lastUrls = [];
     sendResponse({ ok: true });
   }
 });

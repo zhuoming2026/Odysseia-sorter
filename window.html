@@ -57,6 +57,20 @@
     .item-likes { font-size: 16px; font-weight: 800; color: #e94560; min-width: 40px; text-align: right; }
     .item-likes::before { content: '\2665 '; font-size: 12px; }
     .no-data { text-align: center; color: #555; padding: 60px 20px; font-size: 13px; }
+    .debug {
+      padding: 8px 14px;
+      background: #0d1117;
+      border-top: 1px solid #0f3460;
+      font-family: 'SF Mono', Monaco, monospace;
+      font-size: 10px;
+      color: #888;
+      line-height: 1.6;
+      flex-shrink: 0;
+      max-height: 140px;
+      overflow-y: auto;
+    }
+    .debug .val { color: #e94560; }
+    .debug .url { color: #6a9955; word-break: break-all; }
   </style>
 </head>
 <body>
@@ -69,6 +83,7 @@
   <div class="list" id="list">
     <div class="no-data">等待数据...</div>
   </div>
+  <div class="debug" id="debug"></div>
   <script src="window.js"></script>
 </body>
 </html>

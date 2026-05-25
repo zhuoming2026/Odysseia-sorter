@@ -1,6 +1,8 @@
 const listDiv = document.getElementById('list');
 const countSpan = document.getElementById('count');
 const clearBtn = document.getElementById('clearBtn');
+const debugDiv = document.getElementById('debug');
+const hintDiv = document.getElementById('hint');
 
 let baseUrl = '';
 
@@ -33,13 +35,36 @@ function render(items) {
   }).join('');
 }
 
+function renderDebug(resp) {
+  const status = resp.attached
+    ? '<span class="val">已连接</span>'
+    : '<span style="color:#e94560">未连接</span>';
+
+  const domain = resp.tabUrl
+    ? `<span class="url">${esc(resp.tabUrl)}</span>`
+    : '未知';
+
+  const urls = (resp.lastUrls || []).map(u =>
+    `<div class="url">${esc(u.substring(0, 100))}</div>`
+  ).join('');
+
+  debugDiv.innerHTML = `
+    状态: ${status} | 域名: ${domain}<br>
+    网络事件: <span class="val">${resp.eventCount || 0}</span> |
+    匹配: <span class="val">${resp.matchedCount || 0}</span> |
+    取body: <span class="val">${resp.bodyFetched || 0}</span> |
+    处理: <span class="val">${resp.requestCount || 0}</span>
+    ${urls ? '<br>最近请求:<br>' + urls : ''}
+  `;
+}
+
 function loadData() {
   chrome.runtime.sendMessage({ type: 'get_data' }, resp => {
     if (!resp) return;
     render(resp.items);
-    document.getElementById('hint').textContent =
-      resp.attached ? '采集中... 翻页即可' : '未连接，重新点击图标';
-    document.getElementById('hint').style.color = resp.attached ? '#4CAF50' : '#e94560';
+    renderDebug(resp);
+    hintDiv.textContent = resp.attached ? '采集中... 翻页即可' : '未连接，重新点击图标';
+    hintDiv.style.color = resp.attached ? '#4CAF50' : '#e94560';
   });
 }
 
