@@ -3,6 +3,7 @@ const countSpan = document.getElementById('count');
 const clearBtn = document.getElementById('clearBtn');
 const debugDiv = document.getElementById('debug');
 const hintDiv = document.getElementById('hint');
+const pageInfoDiv = document.getElementById('pageInfo');
 
 let baseUrl = '';
 
@@ -20,7 +21,12 @@ function render(items) {
   }
 
   listDiv.innerHTML = items.map((item, i) => {
-    const url = baseUrl ? `${baseUrl}/threads/${item.id}` : '';
+    let url = '';
+    if (baseUrl) {
+      url = item.messageId
+        ? `${baseUrl}/threads/${item.id}/${item.messageId}`
+        : `${baseUrl}/threads/${item.id}`;
+    }
     return `
     <div class="item" data-url="${esc(url)}">
       <div class="item-rank ${i < 3 ? 'top3' : ''}">${i + 1}</div>
@@ -33,6 +39,23 @@ function render(items) {
     </div>
     `;
   }).join('');
+}
+
+function renderPageInfo(resp) {
+  if (!resp.tabUrl && !resp.tabTitle) {
+    pageInfoDiv.classList.remove('show');
+    return;
+  }
+  pageInfoDiv.classList.add('show');
+  const title = resp.tabTitle ? esc(resp.tabTitle) : '未知页面';
+  const url = resp.tabUrl ? esc(resp.tabUrl) : '';
+  pageInfoDiv.innerHTML = `
+    <div><span class="pi-label">页面:</span><span class="pi-title">${title}</span></div>
+    ${url ? `<div><span class="pi-label">URL:</span><span class="pi-url" data-url="${url}">${url}</span></div>` : ''}
+  `;
+  pageInfoDiv.querySelectorAll('.pi-url[data-url]').forEach(el => {
+    el.addEventListener('click', () => chrome.tabs.create({ url: el.dataset.url }));
+  });
 }
 
 function renderDebug(resp) {
@@ -62,6 +85,7 @@ function loadData() {
   chrome.runtime.sendMessage({ type: 'get_data' }, resp => {
     if (!resp) return;
     render(resp.items);
+    renderPageInfo(resp);
     renderDebug(resp);
     hintDiv.textContent = resp.attached ? '采集中... 翻页即可' : '未连接，重新点击图标';
     hintDiv.style.color = resp.attached ? '#4CAF50' : '#e94560';

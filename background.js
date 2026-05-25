@@ -9,8 +9,10 @@ let matchedCount = 0;
 let bodyFetched = 0;
 let lastUrls = [];
 let attachedTabUrl = '';
+let attachedTabTitle = '';
 
 const URL_FILTER = 'threads/search';
+const URL_FILTER_POST = 'post-data';
 
 function log(...args) {
   console.log('[ThreadSorter]', ...args);
@@ -31,6 +33,15 @@ function getReactionsCount(reactions) {
   }
   if (reactions.count_details) return reactions.count_details.normal || 0;
   return 0;
+}
+
+function cleanContentTitle(content) {
+  if (!content) return '无标题';
+  let s = content.replace(/^#+\s*[*_~`]*|[*_~`]+/g, '');
+  s = s.replace(/\/\*[\s\S]*?\*\//g, '');
+  s = s.replace(/\n+/g, ' ').trim();
+  if (s.length > 60) s = s.substring(0, 60) + '...';
+  return s || '无标题';
 }
 
 function processData(json) {
@@ -63,6 +74,37 @@ function processData(json) {
       existing.likes = likes;
       existing.title = title;
       existing.author = author;
+    }
+  });
+
+  log('total collected:', collectedData.size);
+}
+
+function processPostData(json) {
+  const threads = json.threads;
+  if (!threads || typeof threads !== 'object' || Array.isArray(threads)) return;
+
+  requestCount++;
+  const keys = Object.keys(threads);
+  log('processPostData: got', keys.length, 'threads');
+
+  keys.forEach(threadId => {
+    const thread = threads[threadId];
+    if (!thread || !thread.first_message) return;
+    const msg = thread.first_message;
+    const messageId = msg.id || threadId;
+    const likes = (msg.reactions && msg.reactions.length > 0) ? (msg.reactions[0].count || 0) : 0;
+    const author = thread.owner && thread.owner.user ? (thread.owner.user.global_name || '') : '';
+    const title = cleanContentTitle(msg.content);
+
+    if (!collectedData.has(threadId)) {
+      collectedData.set(threadId, { title, author, likes, id: threadId, messageId });
+    } else {
+      const existing = collectedData.get(threadId);
+      existing.likes = likes;
+      existing.title = title;
+      existing.author = author;
+      existing.messageId = messageId;
     }
   });
 
@@ -106,18 +148,19 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     const url = params.response.url;
     pushUrl(url);
 
-    if (url.includes(URL_FILTER)) {
+    if (url.includes(URL_FILTER) || url.includes(URL_FILTER_POST)) {
       matchedCount++;
       log('MATCH found:', url.substring(0, 120));
-      pendingResponses.set(params.requestId, true);
+      pendingResponses.set(params.requestId, url.includes(URL_FILTER_POST));
     }
   }
 
   if (method === 'Network.loadingFinished') {
     if (pendingResponses.has(params.requestId)) {
+      const isPostData = pendingResponses.get(params.requestId);
       pendingResponses.delete(params.requestId);
       bodyFetched++;
-      log('getResponseBody for requestId:', params.requestId);
+      log('getResponseBody for requestId:', params.requestId, 'isPostData:', isPostData);
 
       chrome.debugger.sendCommand(
         debugTarget,
@@ -132,7 +175,11 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
           try {
             const json = JSON.parse(resp.body);
             if (json && json.threads) {
-              processData(json);
+              if (isPostData) {
+                processPostData(json);
+              } else {
+                processData(json);
+              }
             } else {
               log('response has no threads key');
             }
@@ -172,7 +219,8 @@ function openWindowAndAttach() {
     if (!tab) { log('no active tab found'); return; }
 
     attachedTabUrl = tab.url || '';
-    log('target tab:', tab.id, attachedTabUrl);
+    attachedTabTitle = tab.title || '';
+    log('target tab:', tab.id, attachedTabUrl, attachedTabTitle);
 
     attachDebugger(tab.id);
 
@@ -202,6 +250,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       requestCount,
       attached: !!debugTarget,
       tabUrl: attachedTabUrl,
+      tabTitle: attachedTabTitle,
       eventCount,
       matchedCount,
       bodyFetched,
@@ -215,6 +264,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     matchedCount = 0;
     bodyFetched = 0;
     lastUrls = [];
+    attachedTabTitle = '';
     sendResponse({ ok: true });
   }
 });
