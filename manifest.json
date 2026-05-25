@@ -4,7 +4,7 @@
   "version": "1.0",
   "description": "按点赞数排序 Discord 帖子",
   "permissions": [
-    "activeTab"
+    "debugger"
   ],
   "host_permissions": [
     "https://discord.com/*"
@@ -12,7 +12,6 @@
   "background": {
     "service_worker": "background.js"
   },
-  "devtools_page": "devtools.html",
   "action": {
     "default_icon": {
       "16": "icons/icon16.png",

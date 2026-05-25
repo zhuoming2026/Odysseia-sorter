@@ -37,6 +37,9 @@ function loadData() {
   chrome.runtime.sendMessage({ type: 'get_data' }, resp => {
     if (!resp) return;
     render(resp.items);
+    document.getElementById('hint').textContent =
+      resp.attached ? '采集中... 翻页即可' : '未连接，重新点击图标';
+    document.getElementById('hint').style.color = resp.attached ? '#4CAF50' : '#e94560';
   });
 }
 
