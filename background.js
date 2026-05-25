@@ -16,10 +16,12 @@ function getReactionsCount(reactions) {
 }
 
 function processData(json) {
+  console.log('[ThreadSorter BG] received data, isListening:', isListening);
   if (!isListening) return;
   const threads = json.threads;
   const firstMessages = json.first_messages;
-  if (!Array.isArray(threads)) return;
+  if (!Array.isArray(threads)) { console.log('[ThreadSorter BG] no threads array'); return; }
+  console.log('[ThreadSorter BG] processing', threads.length, 'threads');
 
   requestCount++;
 
