@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Generate Icons</title>
+</head>
+<body>
+  <canvas id="canvas" width="128" height="128"></canvas>
+  <br>
+  <a id="download16" download="icon16.png">Download 16x16</a>
+  <br>
+  <a id="download48" download="icon48.png">Download 48x48</a>
+  <br>
+  <a id="download128" download="icon128.png">Download 128x128</a>
+
+  <script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    function drawIcon(size) {
+      canvas.width = size;
+      canvas.height = size;
+
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#e91e63');
+      gradient.addColorStop(1, '#9c27b0');
+
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, size, size, size * 0.15);
+      ctx.fill();
+
+      ctx.fillStyle = 'white';
+      ctx.beginPath();
+      ctx.moveTo(size * 0.5, size * 0.2);
+      ctx.bezierCurveTo(size * 0.2, size * 0.2, size * 0.1, size * 0.4, size * 0.1, size * 0.5);
+      ctx.bezierCurveTo(size * 0.1, size * 0.7, size * 0.5, size * 0.9, size * 0.5, size * 0.9);
+      ctx.bezierCurveTo(size * 0.5, size * 0.9, size * 0.9, size * 0.7, size * 0.9, size * 0.5);
+      ctx.bezierCurveTo(size * 0.9, size * 0.4, size * 0.8, size * 0.2, size * 0.5, size * 0.2);
+      ctx.fill();
+
+      return canvas.toDataURL('image/png');
+    }
+
+    document.getElementById('download16').href = drawIcon(16);
+    document.getElementById('download48').href = drawIcon(48);
+    document.getElementById('download128').href = drawIcon(128);
+  </script>
+</body>
+</html>
