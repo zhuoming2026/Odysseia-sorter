@@ -167,21 +167,23 @@ chrome.action.onClicked.addListener(() => {
 });
 
 function openWindowAndAttach() {
-  chrome.windows.create({
-    url: 'window.html',
-    type: 'popup',
-    width: 440,
-    height: 560
-  }, win => {
-    windowId = win.id;
-  });
+  chrome.tabs.query({ active: true, lastFocusedWindow: true }, tabs => {
+    const tab = tabs[0];
+    if (!tab) { log('no active tab found'); return; }
 
-  chrome.tabs.query({ active: true, currentWindow: true }, tabs => {
-    if (tabs[0]) {
-      attachedTabUrl = tabs[0].url || '';
-      log('active tab:', attachedTabUrl);
-      attachDebugger(tabs[0].id);
-    }
+    attachedTabUrl = tab.url || '';
+    log('target tab:', tab.id, attachedTabUrl);
+
+    attachDebugger(tab.id);
+
+    chrome.windows.create({
+      url: 'window.html',
+      type: 'popup',
+      width: 440,
+      height: 560
+    }, win => {
+      windowId = win.id;
+    });
   });
 }
 
